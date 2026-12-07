@@ -1,0 +1,4 @@
+.claude/
+dist/
+/bunny-save-sync
+*.exe

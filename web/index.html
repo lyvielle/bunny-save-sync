@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bunny Save Sync</title>
+<meta name="theme-color" content="#14161d">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/png" href="/icon-64.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><img src="/icon-64.png" width="32" height="32" alt=""><span>Bunny Save Sync</span><span id="ver" class="pill"></span></div>
+    <div id="actions" class="row"></div>
+  </header>
+  <main id="main" tabindex="-1">
+    <div id="alert" class="alert" role="alert" hidden></div>
+    <section id="status" class="card" aria-labelledby="h-status"></section>
+    <section id="settings" class="card" aria-labelledby="h-settings"></section>
+    <section id="local" class="card" aria-labelledby="h-local"></section>
+    <div id="log"></div>
+  </main>
+</div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<script src="/app.js"></script>
+</body>
+</html>
