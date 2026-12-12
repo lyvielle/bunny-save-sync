@@ -14,18 +14,21 @@ Download from the [latest release](https://github.com/lyvielle/bunny-save-sync/r
 
 * **Windows:** `BunnySaveSync-Setup.exe`. Installs for the current user only (no admin rights) into
   `%LOCALAPPDATA%\Programs\Bunny Save Sync`, adds a Start menu entry and starts at login. Uninstall from Windows Settings.
-* **Linux:** `bunny-save-sync-linux-amd64.tar.gz`. Unpack it anywhere (e.g. `~/.local/bin`) and run `bunny-save-sync` once.
-  It adds itself to `~/.config/autostart` so it starts with your desktop session.
+* **Linux:** `bunny-save-sync-linux-amd64.tar.gz`. Unpack it anywhere (e.g. `/opt/bunny-save-sync` or `~/.local/bin`) and run
+  `bunny-save-sync` once. It adds an app-menu entry (`~/.local/share/applications`) and an autostart entry
+  (`~/.config/autostart`), both pointing at where the binary is. Needs GTK 3 and WebKitGTK 4.1 (`webkit2gtk-4.1`, present
+  on most desktops) and glibc 2.39 or newer.
 
-On the first start the control page opens in your browser: enter the server address (e.g. `http://127.0.0.1:8484` or your
+On the first start the app window opens: enter the server address (e.g. `http://127.0.0.1:8484` or your
 tailnet address), click **Connect**, choose setups and **Save**.
 
 ## Using it
 
-* **Control page:** `http://127.0.0.1:8485`. Open it from the tray icon, or start the program again (a second start only opens
-  the page of the one already running).
+* **App window:** start *Bunny Save Sync* from the Start menu / app menu or the tray icon. It is a native window
+  (WebView2 on Windows, WebKitGTK on Linux) showing the control page. It starts the background service if that is not
+  running yet; closing the window leaves the service running. The page is also at `http://127.0.0.1:8485` in any browser.
 * **Tray menu:** Open, Sync now, Quit. On GNOME the tray icon needs the *AppIndicator and KStatusNotifierItem Support* extension;
-  without it everything still works through the control page (which also has Sync now and Quit).
+  without it everything still works through the app window (which also has Sync now and Quit).
 * **Settings:**
 
 | Setting | Default | Meaning |
@@ -39,7 +42,8 @@ tailnet address), click **Connect**, choose setups and **Save**.
 
 Settings are stored in `%APPDATA%\bunny-save-sync\config.json` (Windows) or `~/.config/bunny-save-sync/config.json` (Linux).
 
-Command line flags: `--background` (do not open the page, used by autostart), `--no-tray`, `--port` (default 8485).
+Command line: no flags opens the app window; `--background` runs the service (used by autostart and started by the window),
+`--no-tray` (service without tray icon), `--port` (default 8485).
 
 ## How a sync works
 
@@ -66,17 +70,18 @@ Archives are stored exactly as the server has them: encrypted backups stay encry
 
 * Two server setups with the same name share one folder (and one retention count).
 * The log in the control page is kept in memory (last 200 lines) and cleared on restart.
-* Linux has no app-menu entry; start the binary again or open `http://127.0.0.1:8485`.
+* Windows without the WebView2 runtime (only very old Windows 10 builds) opens the page in the default browser instead.
 * Windows and Linux on x86-64 only.
 
 ## Development
 
 ```bash
 go test ./...                     # sync logic against a fake server, local API guard
-go run . --no-tray                # control page on http://127.0.0.1:8485
+go run . --background --no-tray   # service, page on http://127.0.0.1:8485
+go run .                          # app window (needs libgtk-3-dev and libwebkit2gtk-4.1-dev on Linux)
 ```
 
 Layout: `main.go` (config, sync loop, local API, tray), `sync.go` (download, verification, retention), `autostart_*.go`
-(per-OS autostart and "open"), `web/` (control page, embedded into the binary), `installer/` (Inno Setup script).
+(per-OS autostart, app-menu entry, detached start, "open"), `window_*.go` (app window: GTK/WebKitGTK via cgo, WebView2), `web/` (control page, embedded into the binary), `installer/` (Inno Setup script).
 
 Every push to `main` builds and publishes a release (`v1.0.<run number>`) with the Linux tarball and the Windows installer.

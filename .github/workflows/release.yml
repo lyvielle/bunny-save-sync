@@ -23,11 +23,13 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+      - name: Window dependencies (GTK 3, WebKitGTK 4.1)
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev
       - run: go vet ./... && go test ./...
       - name: Build
         run: |
           mkdir -p dist/bunny-save-sync
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o dist/bunny-save-sync/bunny-save-sync .
+          CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o dist/bunny-save-sync/bunny-save-sync .
           cp README.md dist/bunny-save-sync/
           tar -C dist -czf dist/bunny-save-sync-linux-amd64.tar.gz bunny-save-sync
       - name: Release

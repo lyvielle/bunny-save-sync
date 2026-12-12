@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -120,6 +121,9 @@ func (a *App) applyAutostart() {
 	if err == nil {
 		exe, _ = filepath.EvalSymlinks(exe)
 		err = setAutostart(a.config().Autostart, exe)
+	}
+	if err == nil {
+		err = installLauncher(exe)
 	}
 	if err != nil {
 		a.logf("autostart: %v", err)
@@ -288,7 +292,7 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
-func (a *App) tray(pageURL string) {
+func (a *App) tray(openWindow func()) {
 	icon, _ := webFS.ReadFile("web/icon-64.png")
 	if runtime.GOOS == "windows" {
 		icon, _ = webFS.ReadFile("web/favicon.ico") // the Windows tray wants ICO
@@ -304,7 +308,7 @@ func (a *App) tray(pageURL string) {
 		for {
 			select {
 			case <-open.ClickedCh:
-				openPath(pageURL)
+				openWindow()
 			case <-now.ClickedCh:
 				a.kickSync()
 			case <-quit.ClickedCh:
@@ -314,20 +318,55 @@ func (a *App) tray(pageURL string) {
 	}()
 }
 
+// spawn starts this program again, detached, so it outlives the process that started it.
+func spawn(args ...string) {
+	exe, err := os.Executable()
+	if err == nil {
+		c := exec.Command(exe, args...)
+		detach(c)
+		if err = c.Start(); err == nil {
+			go c.Wait()
+		}
+	}
+	if err != nil {
+		log.Printf("start %v: %v", args, err)
+	}
+}
+
+func serviceUp(addr string) bool {
+	c, err := net.DialTimeout("tcp", addr, 300*time.Millisecond)
+	if err == nil {
+		c.Close()
+	}
+	return err == nil
+}
+
+// Without --background this is the app window: it makes sure the service runs, then shows the control page.
+// With --background it is the service: sync loop, local API and tray (started at login).
 func main() {
-	bg := flag.Bool("background", false, "start without opening the control page (used by autostart)")
-	noTray := flag.Bool("no-tray", false, "run without a tray icon")
+	bg := flag.Bool("background", false, "run the background service (used by autostart) instead of the app window")
+	noTray := flag.Bool("no-tray", false, "service: run without a tray icon")
 	port := flag.Int("port", 8485, "local port of the control page")
 	flag.Parse()
 	log.SetFlags(0)
-	pageURL := fmt.Sprintf("http://127.0.0.1:%d/", *port)
+	addr := fmt.Sprintf("127.0.0.1:%d", *port)
+	pageURL := "http://" + addr + "/"
+	portArg := fmt.Sprintf("--port=%d", *port)
 
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
-	if err != nil { // most likely already running: show that instance instead of starting a second one
-		log.Printf("port %d is busy (%v), opening the running instance", *port, err)
-		if !*bg {
-			openPath(pageURL)
+	if !*bg {
+		if !serviceUp(addr) {
+			spawn("--background", portArg)
+			for i := 0; i < 50 && !serviceUp(addr); i++ {
+				time.Sleep(100 * time.Millisecond)
+			}
 		}
+		runWindow(pageURL)
+		return
+	}
+
+	ln, err := net.Listen("tcp", addr)
+	if err != nil { // already running
+		log.Printf("port %d is busy (%v), service already running", *port, err)
 		return
 	}
 	dir, err := os.UserConfigDir()
@@ -339,11 +378,11 @@ func main() {
 	a.applyAutostart()
 	go func() { log.Fatal(http.Serve(ln, guard(*port, a.routes()))) }()
 	go a.loop()
-	if !*bg || a.config().Server == "" {
-		openPath(pageURL)
+	if a.config().Server == "" {
+		spawn(portArg) // first run: show the window so it can be set up
 	}
 	if *noTray {
 		select {}
 	}
-	systray.Run(func() { a.tray(pageURL) }, nil)
+	systray.Run(func() { a.tray(func() { spawn(portArg) }) }, nil)
 }

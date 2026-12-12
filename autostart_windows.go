@@ -2,6 +2,7 @@ package main
 
 import (
 	"os/exec"
+	"syscall"
 
 	"golang.org/x/sys/windows/registry"
 )
@@ -29,3 +30,9 @@ func openPath(p string) {
 		go c.Wait() // reap the helper process
 	}
 }
+
+func detach(c *exec.Cmd) {
+	c.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x00000008 | syscall.CREATE_NEW_PROCESS_GROUP} // DETACHED_PROCESS
+}
+
+func installLauncher(string) error { return nil } // the installer creates the Start menu entry
