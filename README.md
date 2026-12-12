@@ -3,7 +3,7 @@
 # Bunny Save Sync
 
 A small background tool for Windows and Linux that keeps a copy of your newest [Bunny Save](https://github.com/lyvielle/bunny-save)
-backups on your own PC. It runs at login, sits in the tray, and pulls the most recent successful backup of each setup you pick
+backups on your own PC. It runs at login, sits in the tray, and pulls the most recent successful backups (the last 5 by default) of each setup you pick
 from your Bunny Save server. If the PC was off when a backup was made, it is pulled the next time the tool starts.
 
 It runs on your desktop or laptop, not on the server.
@@ -32,7 +32,7 @@ tailnet address), click **Connect**, choose setups and **Save**.
 |---|---|---|
 | Bunny Save server | empty | base URL of the server |
 | Download folder | `~/Bunny Save Backups` | one subfolder per setup |
-| Keep last backups per setup | 5 | older archives in a setup folder are deleted after a new one arrives |
+| Keep last backups per setup | 5 | how many of the newest backups per setup are pulled and kept; older archives in the folder are deleted |
 | Check every (minutes) | 30 | how often the server is asked for new backups (also checked at every start) |
 | Start at login | on | Windows: `HKCU\...\Run`; Linux: `~/.config/autostart/bunny-save-sync.desktop` |
 | All setups / chosen setups | all | which server setups to mirror; "all" includes setups added later |
@@ -43,8 +43,8 @@ Command line flags: `--background` (do not open the page, used by autostart), `-
 
 ## How a sync works
 
-1. `GET <server>/api/backups`, keep only backups with status `ok` of the chosen setups, take the newest per setup.
-2. If that file is already in the setup folder with the same size, nothing is downloaded.
+1. `GET <server>/api/backups`, keep only backups with status `ok` of the chosen setups, take the newest *N* per setup (*N* = keep setting).
+2. If a file is already in the setup folder with the same size, nothing is downloaded.
 3. Otherwise `GET <server>/api/backups/<id>/download` into `<file>.part`, check size and SHA-256 against the server's
    record, then rename. The file's modification time is set to the backup's creation time.
 4. Prune the setup folder to the newest *N* archives (by modification time). Only files with Bunny Save archive endings
@@ -64,7 +64,6 @@ Archives are stored exactly as the server has them: encrypted backups stay encry
 
 ## Limitations
 
-* Only the newest backup per setup is pulled. Backups made and superseded while the PC was off are skipped.
 * Two server setups with the same name share one folder (and one retention count).
 * The log in the control page is kept in memory (last 200 lines) and cleared on restart.
 * Linux has no app-menu entry; start the binary again or open `http://127.0.0.1:8485`.

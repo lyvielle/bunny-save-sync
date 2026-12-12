@@ -38,7 +38,7 @@ func TestSyncPullsNewestAndPrunes(t *testing.T) {
 	cfg := Config{Dest: dest, Keep: 2, Interval: 30, AllSetups: true}
 	dir := filepath.Join(dest, "Setup a")
 
-	// three older local copies already on disk; keep=2 must leave the new one plus the newest old one
+	// three older local copies already on disk; keep=2 must pull the two newest from the server and drop the old ones
 	os.MkdirAll(dir, 0o755)
 	for i, n := range []string{"a-1.tar.gz", "a-2.tar.gz", "a-3.tar.gz"} {
 		p := filepath.Join(dir, n)
@@ -62,7 +62,7 @@ func TestSyncPullsNewestAndPrunes(t *testing.T) {
 		t.Fatal("expected an error for the setup with a bad checksum")
 	}
 	got := listArchives(dir)
-	if len(got) != 2 || got[0].Name != "a-9.tar.gz" || got[1].Name != "a-3.tar.gz" {
+	if len(got) != 2 || got[0].Name != "a-9.tar.gz" || got[1].Name != "a-8.tar.gz" {
 		t.Fatalf("setup a: got %+v", got)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "a-9.tar.gz")); string(b) != "newest" {

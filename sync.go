@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -71,26 +72,27 @@ func getJSON(c *http.Client, url string, v any) error {
 	return json.NewDecoder(r.Body).Decode(v)
 }
 
-// newestPerSetup picks the newest successful backup of every wanted setup.
+// newestPerSetup picks the newest cfg.Keep successful backups of every wanted setup, newest first.
 func newestPerSetup(all []Backup, cfg Config) []Backup {
-	best := map[string]Backup{}
+	var ok []Backup
 	for _, b := range all {
-		if b.Status != "ok" || !cfg.wants(b.SetupID) {
-			continue
-		}
-		if cur, ok := best[b.SetupID]; !ok || b.Created > cur.Created { // fixed-width UTC ISO strings sort correctly
-			best[b.SetupID] = b
+		if b.Status == "ok" && cfg.wants(b.SetupID) {
+			ok = append(ok, b)
 		}
 	}
-	out := make([]Backup, 0, len(best))
-	for _, b := range best {
-		out = append(out, b)
+	sort.SliceStable(ok, func(i, j int) bool { return ok[i].Created > ok[j].Created }) // fixed-width UTC ISO strings sort correctly
+	count := map[string]int{}
+	var out []Backup
+	for _, b := range ok {
+		if count[b.SetupID] < cfg.Keep {
+			count[b.SetupID]++
+			out = append(out, b)
+		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].SetupName < out[j].SetupName })
 	return out
 }
 
-// syncOnce pulls the newest backup of each wanted setup that is not on disk yet, then prunes each setup folder.
+// syncOnce pulls the newest Keep backups of each wanted setup that are not on disk yet, pruning each setup folder.
 func (a *App) syncOnce(cfg Config) error {
 	var all []Backup
 	if err := getJSON(a.client, cfg.Server+"/api/backups", &all); err != nil {
@@ -100,7 +102,9 @@ func (a *App) syncOnce(cfg Config) error {
 	for _, b := range newestPerSetup(all, cfg) {
 		if err := a.pull(cfg, b); err != nil {
 			a.logf("%s: %v", b.SetupName, err)
-			errs = append(errs, b.SetupName)
+			if !slices.Contains(errs, b.SetupName) {
+				errs = append(errs, b.SetupName)
+			}
 		}
 	}
 	if len(errs) > 0 {
