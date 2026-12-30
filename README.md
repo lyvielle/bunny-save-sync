@@ -1,87 +1,141 @@
-> Disclaimer: Due to ongoing health issues I am no longer able to concentrate on developing software by myself. This project is therefore vibe-coded: written together with an AI assistant (Claude) and directed, tested and run by me. Read the code and the security notes below with that in mind.
+<p align="center">
+  <img src="docs/banner.png" alt="Bunny Save Sync" width="100%">
+</p>
 
-# Bunny Save Sync
+<p align="center">
+  A small desktop app for Windows and Linux that keeps a copy of your newest <a href="https://github.com/lyvielle/bunny-save"><b>Bunny Save</b></a> backups on your own PC.<br>
+  It starts with your computer, sits in the tray and catches up on anything it missed while the PC was off.
+</p>
 
-A small background tool for Windows and Linux that keeps a copy of your newest [Bunny Save](https://github.com/lyvielle/bunny-save)
-backups on your own PC. It runs at login, sits in the tray, and pulls the most recent successful backups (the last 5 by default) of each setup you pick
-from your Bunny Save server. If the PC was off when a backup was made, it is pulled the next time the tool starts.
+<p align="center">
+  <img src="docs/screenshots/app.png" alt="Bunny Save Sync window" width="80%">
+</p>
 
-It runs on your desktop or laptop, not on the server.
+---
+
+## What it does
+
+| | |
+|---|---|
+| **Copies your backups home** | Pulls the newest successful backups of the setups you pick from your Bunny Save server. |
+| **Keeps the last few** | Keeps the last 5 backups per setup (you choose the number) and removes older ones. |
+| **Catches up** | Checks at every start and then every 30 minutes, so a backup made at night is on your PC the next time you turn it on. |
+| **Checks every download** | Each file is compared with the server's checksum before it counts as saved. A broken download never replaces a good file. |
+| **Stays out of the way** | Starts at login, lives in the tray, and opens a small window only when you want it. |
+| **Leaves encryption alone** | Encrypted backups stay encrypted on your PC, exactly as the server has them. |
+
+<p align="center">
+  <img src="docs/screenshots/backups.png" alt="Backups copied to this PC, one folder per setup" width="80%">
+</p>
+
+---
+
+## Before you start
+
+You need:
+
+- **A running [Bunny Save](https://github.com/lyvielle/bunny-save) server.**
+- **A direct way from your PC to that server**: the same network, or a VPN such as WireGuard, Tailscale, NetBird or
+  ZeroTier. See [Reaching your server](#reaching-your-server).
+- **Windows 10/11** or **Linux** (x86-64). On Linux, GTK 3 and WebKitGTK 4.1 (`webkit2gtk-4.1`), which most desktops already have.
 
 ## Install
 
-Download from the [latest release](https://github.com/lyvielle/bunny-save-sync/releases/latest):
+Download from the [latest release](https://github.com/lyvielle/bunny-save-sync/releases/latest).
 
-* **Windows:** `BunnySaveSync-Setup.exe`. Installs for the current user only (no admin rights) into
-  `%LOCALAPPDATA%\Programs\Bunny Save Sync`, adds a Start menu entry and starts at login. Uninstall from Windows Settings.
-* **Linux:** `bunny-save-sync-linux-amd64.tar.gz`. Unpack it anywhere (e.g. `/opt/bunny-save-sync` or `~/.local/bin`) and run
-  `bunny-save-sync` once. It adds an app-menu entry (`~/.local/share/applications`) and an autostart entry
-  (`~/.config/autostart`), both pointing at where the binary is. Needs GTK 3 and WebKitGTK 4.1 (`webkit2gtk-4.1`, present
-  on most desktops) and glibc 2.39 or newer.
+<table>
+  <tr>
+    <th width="50%">Windows</th>
+    <th width="50%">Linux</th>
+  </tr>
+  <tr valign="top">
+    <td>
 
-On the first start the app window opens: enter the server address (e.g. `http://127.0.0.1:8484` or your
-tailnet address), click **Connect**, choose setups and **Save**.
+Run **`BunnySaveSync-Setup.exe`**.
 
-## Using it
+It installs for your user only (no admin rights needed), adds a Start menu entry and starts with Windows.
+Uninstall it from *Settings → Apps*.
 
-* **App window:** start *Bunny Save Sync* from the Start menu / app menu or the tray icon. It is a native window
-  (WebView2 on Windows, WebKitGTK on Linux) showing the control page. It starts the background service if that is not
-  running yet; closing the window leaves the service running. The page is also at `http://127.0.0.1:8485` in any browser.
-* **Tray menu:** Open, Sync now, Quit. On GNOME the tray icon needs the *AppIndicator and KStatusNotifierItem Support* extension;
-  without it everything still works through the app window (which also has Sync now and Quit).
-* **Settings:**
+</td>
+    <td>
 
-| Setting | Default | Meaning |
-|---|---|---|
-| Bunny Save server | empty | base URL of the server |
-| Download folder | `~/Bunny Save Backups` | one subfolder per setup |
-| Keep last backups per setup | 5 | how many of the newest backups per setup are pulled and kept; older archives in the folder are deleted |
-| Check every (minutes) | 30 | how often the server is asked for new backups (also checked at every start) |
-| Start at login | on | Windows: `HKCU\...\Run`; Linux: `~/.config/autostart/bunny-save-sync.desktop` |
-| All setups / chosen setups | all | which server setups to mirror; "all" includes setups added later |
-
-Settings are stored in `%APPDATA%\bunny-save-sync\config.json` (Windows) or `~/.config/bunny-save-sync/config.json` (Linux).
-
-Command line: no flags opens the app window; `--background` runs the service (used by autostart and started by the window),
-`--no-tray` (service without tray icon), `--port` (default 8485).
-
-## How a sync works
-
-1. `GET <server>/api/backups`, keep only backups with status `ok` of the chosen setups, take the newest *N* per setup (*N* = keep setting).
-2. If a file is already in the setup folder with the same size, nothing is downloaded.
-3. Otherwise `GET <server>/api/backups/<id>/download` into `<file>.part`, check size and SHA-256 against the server's
-   record, then rename. The file's modification time is set to the backup's creation time.
-4. Prune the setup folder to the newest *N* archives (by modification time). Only files with Bunny Save archive endings
-   (`.tar.gz`, `.tar.zst`, `.tar.bz2`, `.zip`, plus `.gpg` / `.age`) are ever deleted; anything else in the folder is left alone.
-
-After a failed check (e.g. the network is not up yet right after boot) it retries after 2 minutes instead of the full interval.
-Archives are stored exactly as the server has them: encrypted backups stay encrypted and are restored with Bunny Save
-("Open an archive file").
-
-## Security notes
-
-* The control page listens on `127.0.0.1` only and has no login, like Bunny Save itself. Requests from other host names are
-  refused (DNS rebinding) and changes need a custom header, so other websites in your browser cannot change settings.
-* Bunny Save has no authentication: anyone who can reach the server can download every backup. Only point this tool at a
-  server on localhost or your tailnet, and prefer HTTPS when the connection leaves your machine.
-* Downloads are checked against the SHA-256 the server reports. That proves the file arrived intact, not that the server is honest.
-
-## Limitations
-
-* Two server setups with the same name share one folder (and one retention count).
-* The log in the control page is kept in memory (last 200 lines) and cleared on restart.
-* Windows without the WebView2 runtime (only very old Windows 10 builds) opens the page in the default browser instead.
-* Windows and Linux on x86-64 only.
-
-## Development
+Unpack **`bunny-save-sync-linux-amd64.tar.gz`** somewhere permanent and run it once:
 
 ```bash
-go test ./...                     # sync logic against a fake server, local API guard
-go run . --background --no-tray   # service, page on http://127.0.0.1:8485
-go run .                          # app window (needs libgtk-3-dev and libwebkit2gtk-4.1-dev on Linux)
+mkdir -p ~/.local/opt
+tar -xzf bunny-save-sync-linux-amd64.tar.gz -C ~/.local/opt
+~/.local/opt/bunny-save-sync/bunny-save-sync
 ```
 
-Layout: `main.go` (config, sync loop, local API, tray), `sync.go` (download, verification, retention), `autostart_*.go`
-(per-OS autostart, app-menu entry, detached start, "open"), `window_*.go` (app window: GTK/WebKitGTK via cgo, WebView2), `web/` (control page, embedded into the binary), `installer/` (Inno Setup script).
+It adds itself to your app menu and to your desktop's startup list.
 
-Every push to `main` builds and publishes a release (`v1.0.<run number>`) with the Linux tarball and the Windows installer.
+</td>
+  </tr>
+</table>
+
+## First start
+
+The window opens on its own the first time.
+
+1. Enter your server's address, for example `http://homelab:8484` or `https://backup.example.com`, and click **Connect**.
+2. Pick the setups you want, or leave **All setups** ticked to also get setups you add later.
+3. Choose a download folder and how many backups to keep, then **Save**. The first sync starts right away.
+
+After that, open it any time from the Start menu, the app menu or the tray icon. Closing the window doesn't stop syncing;
+**Quit** in the tray (or the power button in the window) does, until the next login.
+
+## Settings
+
+Everything is set in the window. There are no files to edit.
+
+| Setting | Default | What it does |
+|---|---|---|
+| **Bunny Save server** | empty | Address of your server. |
+| **Download folder** | `Bunny Save Backups` in your home folder | Each setup gets its own subfolder. |
+| **Keep last backups per setup** | `5` | How many of the newest backups are copied and kept. Older archives in the setup's folder are removed. |
+| **Check every (minutes)** | `30` | How often it asks the server for new backups. It also checks at every start. |
+| **Start at login** | on | Starts in the background when you log in. |
+| **All setups / chosen setups** | all | Which setups to copy. |
+
+<details>
+<summary><b>Where things are stored</b></summary>
+
+| | Windows | Linux |
+|---|---|---|
+| Settings | `%APPDATA%\bunny-save-sync\config.json` | `~/.config/bunny-save-sync/config.json` |
+| Program | `%LOCALAPPDATA%\Programs\Bunny Save Sync` | wherever you unpacked it |
+| Start at login | Startup apps (registry *Run* entry) | `~/.config/autostart/bunny-save-sync.desktop` |
+| App menu entry | Start menu | `~/.local/share/applications/bunny-save-sync.desktop` |
+
+The window is also available in any browser at `http://127.0.0.1:8485` while the app runs.
+</details>
+
+## Reaching your server
+
+Bunny Save has no login of its own, so it should never be open to the internet. Bunny Save Sync needs to reach it the
+same way you would:
+
+- **At home**, on the same network: use the server's name or address, e.g. `http://homelab:8484` (Bunny Save must listen
+  on that address, see its `BIND_ADDR` setting).
+- **From anywhere, through a VPN** such as WireGuard, Tailscale, NetBird or ZeroTier: use the server's VPN name or address.
+- **Through a reverse proxy with HTTPS** (Caddy, nginx, Traefik, ...): use its `https://` address. This works when the
+  proxy only lets in trusted networks or VPN addresses. A login page in front of the server (basic auth, Authelia,
+  Authentik and the like) blocks Bunny Save Sync, so keep the VPN or network rule as the gate instead.
+
+## Restoring from a copy
+
+Open the archive in Bunny Save with the upload icon in the sidebar (*Open an archive file*), then browse and restore as
+usual. That works on the original server or on a fresh Bunny Save install, which is the point of having the copy.
+
+## Good to know
+
+- **Only the newest backups are copied.** With "keep 5", you always have the 5 most recent good backups of each setup.
+- **Only backup archives are ever deleted** (`.tar.gz`, `.tar.zst`, `.tar.bz2`, `.zip`, and their `.gpg` / `.age` versions).
+  Other files you put in the folders are left alone.
+- **Lowering "keep"** removes the extra older archives at the next sync.
+- **Two setups with the same name** share one folder and one keep count. Give them different names on the server.
+- **No tray icon on GNOME?** Install the *AppIndicator and KStatusNotifierItem Support* extension. Everything also works
+  from the app menu entry without it.
+- **Windows without WebView2** (only very old Windows 10 builds) opens the page in your browser instead of a window.
+- **The log** in the window shows the last 200 lines and starts fresh when the app restarts.
+- **Its own page** listens on `127.0.0.1` only and refuses requests from other websites, so nothing outside your PC can change its settings.
